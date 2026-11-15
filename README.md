@@ -99,8 +99,8 @@ It is not an Apple feature, and it does not modify system files.
 
 ### 方式一：DMG / Option 1: DMG
 
-1. 打开 [Releases](https://github.com/shunguaiegg/notch-island/releases/latest)，下载最新的 `灵动岛-*.dmg`。  
-   Open [Releases](https://github.com/shunguaiegg/notch-island/releases/latest) and download the latest `灵动岛-*.dmg`.
+1. 打开 [Releases](https://github.com/shunguaiegg/notch-island/releases/latest)，下载最新的 `NotchIsland-*.dmg`。  
+   Open [Releases](https://github.com/shunguaiegg/notch-island/releases/latest) and download the latest `NotchIsland-*.dmg`.
 2. 双击 DMG，把「灵动岛.app」拖进 Applications 文件夹。  
    Open the DMG and drag `灵动岛.app` into Applications.
 3. 从「应用程序」打开。  
