@@ -7,8 +7,16 @@ EXECUTABLE="DynamicIsland"
 BUNDLE_ID="com.local.dynamicisland"
 DIST="$ROOT/dist"
 APP="$DIST/$APP_NAME.app"
-ARCH="$(uname -m)"
+ARCH="${ARCH:-$(uname -m)}"
 TARGET="$ARCH-apple-macosx14.0"
+
+case "$ARCH" in
+    arm64|x86_64) ;;
+    *)
+        echo "错误：ARCH 必须是 arm64 或 x86_64（当前: $ARCH）" >&2
+        exit 1
+        ;;
+esac
 TMP_CHECK="$(mktemp /tmp/dynamic-island-sdk.XXXXXX.swift)"
 trap 'rm -f "$TMP_CHECK"' EXIT
 
@@ -56,9 +64,9 @@ fi
 echo "→ SDK: $SDK"
 echo "→ Target: $TARGET"
 
-if pgrep -f "灵动岛.app/Contents/MacOS/$EXECUTABLE" >/dev/null 2>&1; then
+if pgrep -f "Contents/MacOS/$EXECUTABLE" >/dev/null 2>&1; then
     echo "→ 退出正在运行的旧版本…"
-    pkill -f "灵动岛.app/Contents/MacOS/$EXECUTABLE" >/dev/null 2>&1 || true
+    pkill -f "Contents/MacOS/$EXECUTABLE" >/dev/null 2>&1 || true
     sleep 0.8
 fi
 

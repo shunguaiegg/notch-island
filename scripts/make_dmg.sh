@@ -2,26 +2,29 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$ROOT/dist/灵动岛.app"
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
-DMG="$ROOT/dist/灵动岛-$VERSION.dmg"
-RW_DMG="$ROOT/dist/.灵动岛-$VERSION-rw.dmg"
+APP_PATH="${APP_PATH:-$ROOT/dist/灵动岛.app}"
+ARCH_LABEL="${ARCH_LABEL:-arm64}"
+ARCH_DISPLAY="${ARCH_DISPLAY:-Apple Silicon}"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
+DMG="$ROOT/dist/NotchIsland-$VERSION-$ARCH_LABEL.dmg"
+RW_DMG="$ROOT/dist/.NotchIsland-$VERSION-$ARCH_LABEL-rw.dmg"
+VOLUME_NAME="灵动岛 $VERSION $ARCH_DISPLAY"
 STAGING="$(mktemp -d /tmp/dynamic-island-dmg.XXXXXX)"
 MOUNT=""
 trap 'if [[ -n "$MOUNT" ]]; then hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; fi; rm -rf "$STAGING"; rm -f "$RW_DMG"' EXIT
 
-if [[ ! -d "$APP" ]]; then
-    echo "错误：找不到 $APP，请先运行 ./build.sh" >&2
+if [[ ! -d "$APP_PATH" ]]; then
+    echo "错误：找不到 $APP_PATH，请先运行 ./build.sh" >&2
     exit 1
 fi
 
 mkdir -p "$STAGING/.background"
-ditto "$APP" "$STAGING/灵动岛.app"
+ditto "$APP_PATH" "$STAGING/灵动岛.app"
 ln -s /Applications "$STAGING/Applications"
 cp "$ROOT/Resources/dmg-background.png" "$STAGING/.background/background.png"
 
 cat > "$STAGING/安装说明.txt" <<TXT
-灵动岛 $VERSION
+灵动岛 $VERSION ($ARCH_DISPLAY / $ARCH_LABEL)
 
 安装步骤
 1. 将「灵动岛.app」拖入右侧的 Applications（应用程序）文件夹。
@@ -34,6 +37,10 @@ cat > "$STAGING/安装说明.txt" <<TXT
    应用必须放在“应用程序”文件夹中，且可能需要在
    系统设置 → 通用 → 登录项 中允许灵动岛。
 
+架构说明
+本安装包适用于：$ARCH_DISPLAY ($ARCH_LABEL)。
+Apple Silicon 与 Intel 版本请分别下载对应的 DMG。
+
 说明
 本应用使用 ad-hoc 签名，未经过 Apple 公证。DMG 仅负责安装，
 首次运行的安全确认由 macOS 负责。
@@ -42,7 +49,7 @@ TXT
 rm -f "$DMG" "$RW_DMG"
 hdiutil create \
     -quiet \
-    -volname "灵动岛 $VERSION" \
+    -volname "$VOLUME_NAME" \
     -srcfolder "$STAGING" \
     -fs HFS+ \
     -format UDRW \
@@ -89,5 +96,5 @@ MOUNT=""
 hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
 rm -f "$RW_DMG"
 
-echo "✓ 安装镜像: $DMG"
+echo "✓ 安装镜像 ($ARCH_DISPLAY): $DMG"
 echo "  校验: hdiutil verify \"$DMG\""

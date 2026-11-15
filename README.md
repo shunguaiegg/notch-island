@@ -85,8 +85,8 @@ It is not an Apple feature, and it does not modify system files.
 | --- | --- |
 | 系统 / OS | macOS 14 Sonoma 或更高 / macOS 14 Sonoma or later |
 | 推荐设备 / Recommended | 带摄像头刘海的 MacBook / Notched MacBook |
-| 发布包架构 / Release architecture | Apple Silicon（arm64） |
-| 从源码构建 / Build from source | Xcode Command Line Tools + Swift 5 |
+| 发布包架构 / Release architecture | Apple Silicon（arm64）+ Intel（x86_64） |
+| 从源码构建 / Build from source | Xcode Command Line Tools + Swift 5（可交叉编译 Intel） |
 | 磁盘 / Disk | 约 60 MB |
 | 权限 / Permission | 蓝牙（首次使用）/ Bluetooth on first use |
 
@@ -99,8 +99,10 @@ It is not an Apple feature, and it does not modify system files.
 
 ### 方式一：DMG / Option 1: DMG
 
-1. 打开 [Releases](https://github.com/shunguaiegg/notch-island/releases/latest)，下载最新的 `NotchIsland-*.dmg`。  
-   Open [Releases](https://github.com/shunguaiegg/notch-island/releases/latest) and download the latest `NotchIsland-*.dmg`.
+1. 打开 [Releases](https://github.com/shunguaiegg/notch-island/releases/latest)，根据芯片下载对应的 DMG：  
+   Open [Releases](https://github.com/shunguaiegg/notch-island/releases/latest) and download the matching DMG:
+   - Apple Silicon：`NotchIsland-1.4.0-arm64.dmg`
+   - Intel：`NotchIsland-1.4.0-x86_64.dmg`
 2. 双击 DMG，把「灵动岛.app」拖进 Applications 文件夹。  
    Open the DMG and drag `灵动岛.app` into Applications.
 3. 从「应用程序」打开。  
@@ -119,7 +121,12 @@ If macOS says the developer cannot be verified:
 ```bash
 git clone https://github.com/shunguaiegg/notch-island.git
 cd notch-island
-./build.sh
+
+# Apple Silicon
+ARCH=arm64 ./build.sh
+
+# Intel（在 Apple Silicon 上交叉编译）
+ARCH=x86_64 APP_NAME=灵动岛-Intel ./build.sh
 ```
 
 生成应用 / Build the app:
@@ -128,11 +135,18 @@ cd notch-island
 dist/灵动岛.app
 ```
 
-生成 DMG / Build the DMG:
+一次生成 Apple Silicon + Intel 两个 DMG 和 ZIP / Build both architectures:
 
 ```bash
 make dmg
 ```
+
+| 产物 / Artifact | 架构 / Architecture |
+| --- | --- |
+| `dist/NotchIsland-1.4.0-arm64.dmg` | Apple Silicon |
+| `dist/NotchIsland-1.4.0-x86_64.dmg` | Intel |
+| `dist/NotchIsland-1.4.0-arm64.zip` | Apple Silicon |
+| `dist/NotchIsland-1.4.0-x86_64.zip` | Intel |
 
 ---
 
@@ -190,8 +204,8 @@ CPU, memory, Bluetooth, power, and network data are read locally.
 
 ## 资源占用 / Resource usage
 
-测试环境：macOS 26.6，1470×956@2x。CPU 为**单核占比**。  
-Tested on macOS 26.6 at 1470×956@2x. CPU is a **single-core percentage**.
+测试环境：Apple Silicon（arm64），macOS 26.6，1470×956@2x。CPU 为**单核占比**。Intel 版本未做资源测试。  
+Tested on Apple Silicon (arm64), macOS 26.6 at 1470×956@2x. CPU is a **single-core percentage**. The Intel build has not been benchmarked.
 
 | 状态 / State | CPU | 进程 RSS / RSS | 物理内存 / Footprint |
 | --- | --- | --- | --- |
@@ -237,8 +251,8 @@ Tested on macOS 26.6 at 1470×956@2x. CPU is a **single-core percentage**.
   **Player differences:** Play/pause, skip, and seek depend on the player's support for system media APIs.
 - **歌词匹配**：LRCLIB 可能没有对应歌词，或在纯音乐 / 现场版上匹配不准确。  
   **Lyric matching:** LRCLIB may not have a match, or may be inaccurate for instrumentals/live versions.
-- **发布包架构**：当前 DMG 为 Apple Silicon；Intel 可从源码构建，但未做完整测试。  
-  **Release architecture:** The current DMG is Apple Silicon. Intel users can build from source, but it is not fully tested.
+- **Intel 版本**：Intel DMG 为交叉编译产物，未在 Intel 真机测试；Apple Silicon 版本已实际运行验证。  
+  **Intel build:** The Intel DMG is cross-compiled and has not been tested on Intel hardware; the Apple Silicon build has been run.
 - **非刘海屏**：会使用模拟的中间间隔，不是真实摄像头尺寸。  
   **Non-notched displays:** A synthetic center gap is used instead of a real camera housing.
 - **名称说明**：「灵动岛 / Dynamic Island」是 Apple 的术语，本项目仅用于描述形态，与 Apple 无关。  
@@ -276,7 +290,8 @@ Tested on macOS 26.6 at 1470×956@2x. CPU is a **single-core percentage**.
 │   ├── mediaremote-mini.pl
 │   └── dmg-background.png
 ├── ThirdParty/
-│   └── MediaRemoteAdapter.LICENSE
+│   ├── MediaRemoteAdapter.LICENSE
+│   └── MediaRemoteAdapter.SOURCE.md
 ├── docs/
 │   ├── preview.png
 │   ├── social-preview.png
@@ -303,8 +318,8 @@ Right-click the app → Open → confirm again. Or go to System Settings → Pri
 
 ### 支持 Intel Mac 吗？ / Does it support Intel Macs?
 
-可以尝试从源码构建，但当前发布的 DMG 是 Apple Silicon，Intel 未做完整测试。  
-You can try building from source, but the current DMG is Apple Silicon and Intel is not fully tested.
+支持。请下载 `NotchIsland-1.4.0-x86_64.dmg`；该版本为交叉编译产物，尚未在 Intel 真机测试。  
+Yes. Download `NotchIsland-1.4.0-x86_64.dmg`; it is cross-compiled and has not been tested on Intel hardware.
 
 ### 为什么音乐没有显示？ / Why is music not showing?
 
@@ -349,7 +364,7 @@ Third-party components such as `Resources/MediaRemoteMini.dylib` and `Resources/
 ## 致谢 / Credits
 
 - **MediaRemoteAdapter** — Jonas van den Berg，BSD 3-Clause  
-  **MediaRemoteAdapter** — Jonas van den Berg, BSD 3-Clause
+  [source / 构建来源](ThirdParty/MediaRemoteAdapter.SOURCE.md)
 - **LRCLIB** — 在线歌词匹配 / online lyric matching
 - **Apple SF Symbols** — 图标 / icons
 - 所有测试和反馈的朋友 / everyone who tested and gave feedback
