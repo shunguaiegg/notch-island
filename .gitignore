@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+._*
+
+# Build output
+dist/
+build/
+DerivedData/
+.build/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+
+# Archives and local installers
+*.dmg
+*.zip
+
+# Local test output
+/tmp/
+*.log
