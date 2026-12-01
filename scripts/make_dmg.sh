@@ -11,7 +11,7 @@ RW_DMG="$ROOT/dist/.NotchIsland-$VERSION-$ARCH_LABEL-rw.dmg"
 VOLUME_NAME="灵动岛 $VERSION $ARCH_DISPLAY"
 STAGING="$(mktemp -d /tmp/dynamic-island-dmg.XXXXXX)"
 MOUNT=""
-trap 'if [[ -n "$MOUNT" ]]; then hdiutil detach "$MOUNT" >/dev/null 2>&1 || true; fi; rm -rf "$STAGING"; rm -f "$RW_DMG"' EXIT
+trap 'if [[ -n "$MOUNT" ]]; then hdiutil detach -force "$MOUNT" >/dev/null 2>&1 || true; fi; rm -rf "$STAGING"; rm -f "$RW_DMG"' EXIT
 
 if [[ ! -d "$APP_PATH" ]]; then
     echo "错误：找不到 $APP_PATH，请先运行 ./build.sh" >&2
@@ -90,8 +90,31 @@ fi
 
 sync
 sleep 0.5
-hdiutil detach "$MOUNT" >/dev/null
-MOUNT=""
+DETACHED=0
+for attempt in 1 2 3; do
+    if [[ "$attempt" -eq 1 ]]; then
+        if hdiutil detach "$MOUNT" >/dev/null 2>&1; then
+            DETACHED=1
+        fi
+    else
+        # 卷可能仍在后台收尾，重试时强制卸载。
+        if hdiutil detach -force "$MOUNT" >/dev/null 2>&1; then
+            DETACHED=1
+        fi
+    fi
+    if [[ "$DETACHED" -eq 1 ]]; then
+        break
+    fi
+    if [[ "$attempt" -lt 3 ]]; then
+        echo "→ 卸载 $MOUNT 失败（第 $attempt 次），1 秒后重试…" >&2
+        sleep 1
+    fi
+done
+if [[ "$DETACHED" -eq 1 ]]; then
+    MOUNT=""
+else
+    echo "警告：无法卸载 $MOUNT；DMG 仍会继续生成，卷可能稍后自行卸载。" >&2
+fi
 
 hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
 rm -f "$RW_DMG"

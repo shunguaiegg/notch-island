@@ -3,6 +3,7 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
+    private let settings = AppSettings()
     private var controller: IslandController?
     private var statusItem: NSStatusItem?
     private var settingsWindow: SettingsWindowController?
@@ -10,18 +11,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
-        let settings = AppSettings()
-        let controller = IslandController(settings: settings)
-        self.controller = controller
-
         let settingsWindow = SettingsWindowController(settings: settings)
         self.settingsWindow = settingsWindow
-        controller.onOpenSettings = { [weak self] in
-            self?.settingsWindow?.show()
-        }
 
+        ensureController()
         setupStatusItem()
-        controller.show()
 
         NotificationCenter.default.addObserver(
             self,
@@ -31,7 +25,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
     }
 
+    /// 按需创建灵动岛控制器；暂时没有屏幕时保持 nil，等屏幕恢复后再补建。
+    private func ensureController() {
+        guard controller == nil else { return }
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+
+        let controller = IslandController(settings: settings, screen: screen)
+        self.controller = controller
+        controller.onOpenSettings = { [weak self] in
+            self?.settingsWindow?.show()
+        }
+        controller.show()
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        controller?.stop()
         controller?.monitor.stop()
         controller?.nowPlaying.stop()
         controller?.bluetooth.stop()
@@ -40,7 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func screenParametersChanged(_ notification: Notification) {
-        controller?.refreshScreens()
+        if controller == nil {
+            ensureController()
+        } else {
+            controller?.refreshScreens()
+        }
     }
 
     // MARK: - Status item

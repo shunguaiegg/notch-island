@@ -1,8 +1,13 @@
+import Foundation
 import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var launchAtLogin: LaunchAtLoginManager
+
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.0"
+    }
 
     var body: some View {
         Form {
@@ -20,7 +25,7 @@ struct SettingsView: View {
             }
 
             Section("显示内容") {
-                Toggle("蓝牙设备连接时显示 5 秒提示", isOn: $settings.bluetoothBannerEnabled)
+                Toggle("蓝牙监测与连接提示（5 秒）", isOn: $settings.bluetoothBannerEnabled)
                 Toggle("显示在线歌词", isOn: $settings.lyricsEnabled)
 
                 Text("歌词查询只发送歌曲名、歌手、专辑和时长到 lrclib.net。")
@@ -72,7 +77,7 @@ struct SettingsView: View {
 
             Section {
                 HStack {
-                    Text("灵动岛 1.4.0")
+                    Text("灵动岛 \(appVersion)")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                     Spacer()

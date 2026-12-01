@@ -3,6 +3,8 @@ import Foundation
 
 /// 通过 MediaRemote 的播放控制函数发送「上一首 / 播放暂停 / 下一首 / 跳转」。
 /// 读取正在播放信息走 Perl 适配器；控制命令可以直接在本进程调用。
+/// 仅由 @MainActor 的 NowPlayingService 使用，这里同样隔离到主线程。
+@MainActor
 final class MediaRemoteControl {
 
     static let shared = MediaRemoteControl()

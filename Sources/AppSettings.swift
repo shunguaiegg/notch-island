@@ -66,7 +66,7 @@ final class AppSettings: ObservableObject {
 
         styleMode = DisplayStyle(rawValue: defaults.string(forKey: Keys.styleMode) ?? "") ?? .auto
         bluetoothBannerEnabled = defaults.object(forKey: Keys.bluetoothBanner) as? Bool ?? true
-        lyricsEnabled = defaults.object(forKey: Keys.lyrics) as? Bool ?? true
+        lyricsEnabled = defaults.object(forKey: Keys.lyrics) as? Bool ?? false
 
         let storedInterval = defaults.double(forKey: Keys.refreshInterval)
         refreshInterval = storedInterval > 0 ? storedInterval : 1.0

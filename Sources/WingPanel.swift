@@ -121,7 +121,6 @@ enum ScreenGeometry {
 /// 一整条贴着屏幕顶部的黑色区域：左右两侧内容，中间与摄像头黑色区域重合。
 struct IslandGeometry {
     let screen: NSScreen
-    let hasNotch: Bool
     let cameraGap: CGFloat
     let barHeight: CGFloat
     let centerX: CGFloat
@@ -136,7 +135,6 @@ struct IslandGeometry {
             let barHeight = max(30, screen.safeAreaInsets.top)
             return IslandGeometry(
                 screen: screen,
-                hasNotch: true,
                 cameraGap: gap,
                 barHeight: barHeight,
                 centerX: (left.maxX + right.minX) / 2
@@ -145,7 +143,6 @@ struct IslandGeometry {
 
         return IslandGeometry(
             screen: screen,
-            hasNotch: false,
             cameraGap: 160,
             barHeight: 32,
             centerX: screen.frame.midX

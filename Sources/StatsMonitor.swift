@@ -15,7 +15,6 @@ final class StatsMonitor: ObservableObject {
     @Published private(set) var memoryTotal: UInt64 = ProcessInfo.processInfo.physicalMemory
     @Published private(set) var cpuHistory: [Double] = Array(repeating: 0, count: 44)
     @Published private(set) var memoryHistory: [Double] = Array(repeating: 0, count: 44)
-    @Published private(set) var uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
     @Published private(set) var updateInterval: TimeInterval = 1.0
 
     let coreCount = ProcessInfo.processInfo.processorCount
@@ -66,26 +65,25 @@ final class StatsMonitor: ObservableObject {
 
     private func startTimer() {
         timer?.invalidate()
-        let newTimer = Timer(
-            timeInterval: updateInterval,
-            target: self,
-            selector: #selector(timerFired),
-            userInfo: nil,
-            repeats: true
-        )
+        // block 形式并弱引用 self，避免 Timer 与 monitor 互相持有；
+        // 定时器注册在 RunLoop.main 上，因此这里显式声明已知在主线程。
+        let newTimer = Timer(timeInterval: updateInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.timerFired()
+            }
+        }
         // .common 模式保证菜单打开、窗口拖拽时仍然刷新。
         RunLoop.main.add(newTimer, forMode: .common)
         timer = newTimer
     }
 
-    @objc private func timerFired() {
+    private func timerFired() {
         sample()
     }
 
     private func sample() {
         refreshCPU()
         refreshMemory(appendHistory: true)
-        uptime = ProcessInfo.processInfo.systemUptime
     }
 
     private func refreshCPU() {
@@ -118,7 +116,10 @@ final class StatsMonitor: ObservableObject {
 
     private func refreshMemory(appendHistory: Bool) {
         let sample = Self.readMemory()
-        memoryTotal = sample.total
+        // 只在总量变化时才发布，避免每秒无意义的 @Published 抖动。
+        if memoryTotal != sample.total {
+            memoryTotal = sample.total
+        }
         memoryUsed = sample.used
         memoryUsage = sample.usage
         if appendHistory {

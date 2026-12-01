@@ -87,8 +87,8 @@ It is not an Apple feature, and it does not modify system files.
 | 推荐设备 / Recommended | 带摄像头刘海的 MacBook / Notched MacBook |
 | 发布包架构 / Release architecture | Apple Silicon（arm64）+ Intel（x86_64） |
 | 从源码构建 / Build from source | Xcode Command Line Tools + Swift 5（可交叉编译 Intel） |
-| 磁盘 / Disk | 约 60 MB |
-| 权限 / Permission | 蓝牙（首次使用）/ Bluetooth on first use |
+| 磁盘 / Disk | 约 2 MB / about 2 MB |
+| 权限 / Permission | 蓝牙（首次启动时可能请求授权）/ Bluetooth (authorization may be requested on first launch) |
 
 > 非刘海屏也能运行，但中间会使用一个模拟的摄像头间隔。  
 > It also runs on non-notched displays, using a synthetic camera gap in the center.
@@ -101,8 +101,8 @@ It is not an Apple feature, and it does not modify system files.
 
 1. 打开 [Releases](https://github.com/shunguaiegg/notch-island/releases/latest)，根据芯片下载对应的 DMG：  
    Open [Releases](https://github.com/shunguaiegg/notch-island/releases/latest) and download the matching DMG:
-   - Apple Silicon：`NotchIsland-1.4.0-arm64.dmg`
-   - Intel：`NotchIsland-1.4.0-x86_64.dmg`
+   - Apple Silicon：`NotchIsland-1.4.1-arm64.dmg`
+   - Intel：`NotchIsland-1.4.1-x86_64.dmg`
 2. 双击 DMG，把「灵动岛.app」拖进 Applications 文件夹。  
    Open the DMG and drag `灵动岛.app` into Applications.
 3. 从「应用程序」打开。  
@@ -143,10 +143,13 @@ make dmg
 
 | 产物 / Artifact | 架构 / Architecture |
 | --- | --- |
-| `dist/NotchIsland-1.4.0-arm64.dmg` | Apple Silicon |
-| `dist/NotchIsland-1.4.0-x86_64.dmg` | Intel |
-| `dist/NotchIsland-1.4.0-arm64.zip` | Apple Silicon |
-| `dist/NotchIsland-1.4.0-x86_64.zip` | Intel |
+| `dist/NotchIsland-1.4.1-arm64.dmg` | Apple Silicon |
+| `dist/NotchIsland-1.4.1-x86_64.dmg` | Intel |
+| `dist/NotchIsland-1.4.1-arm64.zip` | Apple Silicon |
+| `dist/NotchIsland-1.4.1-x86_64.zip` | Intel |
+
+> 如需重新生成图标：`make icon` 需要 Python 3 与 Pillow（`pip3 install Pillow`）。  
+> To regenerate the icon: `make icon` requires Python 3 with Pillow (`pip3 install Pillow`).
 
 ---
 
@@ -169,8 +172,8 @@ make dmg
   0.5s, 1s, 2s, or 5s.
 - **显示在线歌词 / Online lyrics**：从 LRCLIB 匹配当前歌词。  
   Match current lyrics from LRCLIB.
-- **蓝牙连接提示 / Bluetooth toast**：显示或关闭蓝牙 5 秒提示。  
-  Enable or disable the 5-second Bluetooth toast.
+- **蓝牙监测与连接提示 / Bluetooth monitoring & toast**：开启时扫描蓝牙设备并显示 5 秒提示；关闭时停止扫描。  
+  When enabled, scans Bluetooth devices and shows a 5-second toast; when disabled, scanning stops.
 - **开机时自动启动 / Launch at login**：通过 `SMAppService.mainApp` 注册登录项。  
   Registers a login item through `SMAppService.mainApp`.
 
@@ -204,8 +207,8 @@ CPU, memory, Bluetooth, power, and network data are read locally.
 
 ## 资源占用 / Resource usage
 
-测试环境：Apple Silicon（arm64），macOS 26.6，1470×956@2x。CPU 为**单核占比**。Intel 版本未做资源测试。  
-Tested on Apple Silicon (arm64), macOS 26.6 at 1470×956@2x. CPU is a **single-core percentage**. The Intel build has not been benchmarked.
+测试环境：Apple Silicon（arm64），macOS 26.6，1470×956@2x。CPU 为整机占比（与活动监视器口径一致）。Intel 版本未做资源测试。  
+Tested on Apple Silicon (arm64), macOS 26.6 at 1470×956@2x. CPU is whole-machine usage (same metric as Activity Monitor). The Intel build has not been benchmarked.
 
 | 状态 / State | CPU | 进程 RSS / RSS | 物理内存 / Footprint |
 | --- | --- | --- | --- |
@@ -228,16 +231,20 @@ Tested on Apple Silicon (arm64), macOS 26.6 at 1470×956@2x. CPU is a **single-c
 - CPU / 内存 / 蓝牙 / 电源 / 网络全部在本机读取。
 - 不写入日志、不上传统计、不包含广告 SDK。
 - 不申请辅助功能权限，不监听键盘。
-- 只有在开启「显示在线歌词」且正在播放音乐时，才会向 LRCLIB 发送歌曲名、歌手、专辑和时长。
+- 在线歌词默认关闭，需在设置中手动开启。
+- 只有在开启「显示在线歌词」且**发起请求时正在播放**，才会向 LRCLIB 发送歌曲名、歌手、专辑和时长；请求头还包含应用名/版本与系统语言（Accept-Language）。
 - 播放控制只发送给当前系统正在播放的媒体应用。
+- 关闭「蓝牙监测与连接提示」会同时停止蓝牙设备扫描；「隐藏灵动岛」只隐藏界面，不停止本地监测。
 
 **English:**
 
 - CPU, memory, Bluetooth, power, and network data are read locally.
 - No logs, no telemetry, no analytics, no ad SDK.
 - No Accessibility permission and no keyboard monitoring.
-- Only when online lyrics are enabled and music is playing does the app send title, artist, album, and duration to LRCLIB.
+- Online lyrics are off by default and must be enabled in Settings.
+- Only when online lyrics are enabled and the track is playing when a request is initiated does the app send title, artist, album, and duration to LRCLIB. Requests also carry the app name/version and the system language (Accept-Language) as HTTP headers.
 - Playback commands are sent only to the current system media app.
+- Turning off “Bluetooth monitoring and connection toast” also stops Bluetooth device scanning; “Hide island” only hides the UI and does not stop local monitoring.
 
 ---
 
@@ -247,6 +254,8 @@ Tested on Apple Silicon (arm64), macOS 26.6 at 1470×956@2x. CPU is a **single-c
   **Private APIs:** MediaRemote and IOBluetooth battery methods may break in future macOS releases.
 - **未公证**：发布包使用 ad-hoc 签名，未经过 Apple 公证，首次启动需要右键打开。  
   **Not notarized:** The release is ad-hoc signed; first launch requires right-click → Open.
+- **未启用沙盒**：应用未启用 App Sandbox，以 ad-hoc 签名运行。  
+  **Not sandboxed:** The app is not sandboxed and runs ad-hoc signed.
 - **播放器差异**：暂停、切歌、拖动进度依赖播放器对系统媒体接口的支持。  
   **Player differences:** Play/pause, skip, and seek depend on the player's support for system media APIs.
 - **歌词匹配**：LRCLIB 可能没有对应歌词，或在纯音乐 / 现场版上匹配不准确。  
@@ -255,6 +264,8 @@ Tested on Apple Silicon (arm64), macOS 26.6 at 1470×956@2x. CPU is a **single-c
   **Intel build:** The Intel DMG is cross-compiled and has not been tested on Intel hardware; the Apple Silicon build has been run.
 - **非刘海屏**：会使用模拟的中间间隔，不是真实摄像头尺寸。  
   **Non-notched displays:** A synthetic center gap is used instead of a real camera housing.
+- **菜单栏遮挡**：灵动岛覆盖的菜单栏区域内的状态图标可能无法点击；菜单栏图标较多时请留意。  
+  **Menu bar coverage:** Status items in the menu-bar area covered by the island may not be clickable when the menu bar is crowded.
 - **名称说明**：「灵动岛 / Dynamic Island」是 Apple 的术语，本项目仅用于描述形态，与 Apple 无关。  
   **Naming:** “Dynamic Island” is Apple’s term; this project only uses it descriptively and is not affiliated with Apple.
 
@@ -299,7 +310,8 @@ Tested on Apple Silicon (arm64), macOS 26.6 at 1470×956@2x. CPU is a **single-c
 │   ├── system-expanded.png
 │   └── install.png
 ├── scripts/
-│   └── make_dmg.sh
+│   ├── make_dmg.sh
+│   └── make_icon.py
 ├── build.sh
 ├── Makefile
 ├── LICENSE
@@ -318,8 +330,8 @@ Right-click the app → Open → confirm again. Or go to System Settings → Pri
 
 ### 支持 Intel Mac 吗？ / Does it support Intel Macs?
 
-支持。请下载 `NotchIsland-1.4.0-x86_64.dmg`；该版本为交叉编译产物，尚未在 Intel 真机测试。  
-Yes. Download `NotchIsland-1.4.0-x86_64.dmg`; it is cross-compiled and has not been tested on Intel hardware.
+支持。请下载 `NotchIsland-1.4.1-x86_64.dmg`；该版本为交叉编译产物，尚未在 Intel 真机测试。  
+Yes. Download `NotchIsland-1.4.1-x86_64.dmg`; it is cross-compiled and has not been tested on Intel hardware.
 
 ### 为什么音乐没有显示？ / Why is music not showing?
 

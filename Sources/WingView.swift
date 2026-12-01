@@ -67,21 +67,6 @@ struct UnifiedIslandView: View {
         }
     }
 
-    private var leftTint: Color {
-        switch model.mode {
-        case .system:
-            return WingPalette.cpu(monitor.cpuUsage)
-        case .music:
-            return WingPalette.music
-        case .bluetooth:
-            return WingPalette.bluetooth
-        case .power:
-            return WingPalette.mint
-        case .network:
-            return WingPalette.bluetooth
-        }
-    }
-
     private var rightTint: Color {
         switch model.mode {
         case .system:
@@ -161,7 +146,7 @@ struct UnifiedIslandView: View {
             // 左右两翼在外侧保留各自颜色，靠摄像头的一半渐变为纯黑，
             // 摄像头所在的中央区域保持纯黑，让整条岛连成一体。
             HStack(spacing: 0) {
-                CameraEdgeBackdrop(tint: leftTint, side: .cpu)
+                CameraEdgeBackdrop(tint: tint, side: .cpu)
                     .frame(width: dimensions.leftWidth)
                 Color.black.frame(width: dimensions.cameraGap)
                 CameraEdgeBackdrop(tint: rightTint, side: .memory)
@@ -290,7 +275,7 @@ struct UnifiedIslandView: View {
 
                     EventBatteryWing(
                         battery: banner.battery,
-                        tint: WingPalette.battery(banner.battery ?? 0),
+                        tint: banner.battery.map(WingPalette.battery) ?? Color.white.opacity(0.75),
                         unknownText: "已连接"
                     )
                     .id(banner.id)
@@ -314,7 +299,7 @@ struct UnifiedIslandView: View {
 
                     EventBatteryWing(
                         battery: banner.battery,
-                        tint: WingPalette.battery(banner.battery ?? 0),
+                        tint: banner.battery.map(WingPalette.battery) ?? Color.white.opacity(0.75),
                         unknownText: "供电中"
                     )
                     .id(banner.id)
@@ -1029,7 +1014,8 @@ private struct EventBatteryWing: View {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(tint)
+                        // 未知电量时使用中性色，避免被传入的告警色染成红色
+                        .foregroundStyle(Color.white.opacity(0.75))
                     Text(unknownText)
                         .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.white.opacity(0.62))
@@ -1166,10 +1152,26 @@ private struct MarqueeText: View {
             .fixedSize(horizontal: true, vertical: false)
     }
 
+    // 实际渲染使用 .rounded 设计，与 NSFont 的系统字体不同，测量宽度只是近似值。
     private var measuredWidth: CGFloat {
-        let font = NSFont.systemFont(ofSize: fontSize, weight: .medium)
+        let font = NSFont.systemFont(ofSize: fontSize, weight: nsWeight)
         let width = (displayText as NSString).size(withAttributes: [.font: font]).width
         return ceil(width) + 6
+    }
+
+    private var nsWeight: NSFont.Weight {
+        switch weight {
+        case .ultraLight: return .ultraLight
+        case .thin: return .thin
+        case .light: return .light
+        case .regular: return .regular
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .heavy: return .heavy
+        case .black: return .black
+        default: return .regular
+        }
     }
 }
 

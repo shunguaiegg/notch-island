@@ -21,8 +21,52 @@ enum LyricsProvider {
         let syncedLyrics: String?
     }
 
+    /// 只放行 lrclib.net 的重定向，其余一律取消，避免查询被劫持到第三方。
+    private final class RedirectGuard: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            let url = request.url
+            let host = url?.host?.lowercased()
+            let scheme = url?.scheme?.lowercased()
+            let port = url?.port
+            // 只放行 https 且为默认端口的 lrclib.net，避免降级或异常端口。
+            if host == "lrclib.net", scheme == "https", port == nil || port == 443 {
+                completionHandler(request)
+            } else {
+                completionHandler(nil)
+            }
+        }
+    }
+
+    /// ephemeral 会话并关闭 URLCache：查询 URL（歌名 / 歌手）不会写入本地缓存。
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 8
+        configuration.timeoutIntervalForResource = 15
+        return URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
+    }()
+
+    private static var userAgent: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.0"
+        return "DynamicIsland/\(version) (macOS)"
+    }
+
     private static let timeTag = try! NSRegularExpression(
         pattern: #"\[(\d{1,3}):([0-5]?\d)(?:[.:](\d{1,3}))?\]"#
+    )
+
+    /// LRC 全局 [offset:±毫秒] 标记。
+    private static let offsetTag = try! NSRegularExpression(
+        pattern: #"\[offset:\s*([+-]?\d+)\s*\]"#
     )
 
     static func fetch(
@@ -34,6 +78,8 @@ enum LyricsProvider {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let artist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         let album = album.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 时长先收敛到有限区间，避免 NaN / 无穷进入请求参数与行时间计算。
+        let duration = duration.isFinite ? min(max(duration, 0), 86_400) : 0
 
         guard !title.isEmpty else { return nil }
 
@@ -42,13 +88,18 @@ enum LyricsProvider {
             return lyrics
         }
 
-        // 精确接口失败时稍等再搜索，避免连发请求触发限流。
-        try? await Task.sleep(nanoseconds: 350_000_000)
+        // 精确接口失败时稍等再搜索，避免连发请求触发限流；任务被取消则立即放弃。
+        do {
+            try await Task.sleep(nanoseconds: 350_000_000)
+        } catch {
+            return nil
+        }
+        guard !Task.isCancelled else { return nil }
 
         let query = artist.isEmpty ? title : "\(title) \(artist)"
         guard let results = await search(query: query) else { return nil }
 
-        let sorted = results.sorted { lhs, rhs in
+        let sorted = results.prefix(20).sorted { lhs, rhs in
             let lhsSynced = !(lhs.syncedLyrics ?? "").isEmpty
             let rhsSynced = !(rhs.syncedLyrics ?? "").isEmpty
             if lhsSynced != rhsSynced { return lhsSynced }
@@ -99,10 +150,10 @@ enum LyricsProvider {
     private static func decode<T: Decodable>(_ type: T.Type, from url: URL) async -> T? {
         var request = URLRequest(url: url)
         request.timeoutInterval = 8
-        request.setValue("DynamicIsland/1.2 (macOS)", forHTTPHeaderField: "User-Agent")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 return nil
             }
@@ -129,12 +180,19 @@ enum LyricsProvider {
         guard let plain = response.plainLyrics else { return nil }
         let rawLines = plain
             .components(separatedBy: .newlines)
+            .prefix(2000)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
 
         guard !rawLines.isEmpty else { return nil }
 
-        let duration = max(response.duration ?? fallbackDuration, Double(rawLines.count) * 3)
+        // 服务端返回的 duration 可能缺失 / 非法，先收敛到有限区间再参与行时间计算。
+        var networkDuration = fallbackDuration
+        if let reported = response.duration, reported.isFinite {
+            networkDuration = min(max(reported, 0), 86_400)
+        }
+
+        let duration = max(networkDuration, Double(rawLines.count) * 3)
         let start = max(2, duration * 0.05)
         let end = max(start + 1, duration * 0.92)
         let step = rawLines.count > 1 ? (end - start) / Double(rawLines.count - 1) : 0
@@ -147,8 +205,11 @@ enum LyricsProvider {
 
     private static func parseSynced(_ raw: String) -> [LyricLine] {
         var result: [LyricLine] = []
+        // 每个响应只解析一次全局偏移，再按秒应用到每一行时间。
+        let offset = offsetSeconds(in: raw)
 
-        for rawLine in raw.components(separatedBy: .newlines) {
+        // 行数上限：防止异常/恶意响应造成无界解析。
+        outer: for rawLine in raw.components(separatedBy: .newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { continue }
 
@@ -174,10 +235,24 @@ enum LyricsProvider {
                     fraction = (Double(line[fractionRange]) ?? 0) / pow(10, Double(line[fractionRange].count))
                 }
 
-                result.append(LyricLine(time: minutes * 60 + seconds + fraction, text: text))
+                result.append(LyricLine(time: minutes * 60 + seconds + fraction + offset, text: text))
+                if result.count >= 2000 { break outer }
             }
         }
 
         return result.sorted { $0.time < $1.time }
+    }
+
+    /// 解析 LRC 全局 [offset:±毫秒] 标记，返回偏移秒数；缺失或非法时为 0。
+    private static func offsetSeconds(in raw: String) -> TimeInterval {
+        let nsRaw = raw as NSString
+        guard
+            let match = offsetTag.firstMatch(in: raw, range: NSRange(location: 0, length: nsRaw.length)),
+            let range = Range(match.range(at: 1), in: raw),
+            let milliseconds = Double(raw[range])
+        else {
+            return 0
+        }
+        return milliseconds / 1000
     }
 }

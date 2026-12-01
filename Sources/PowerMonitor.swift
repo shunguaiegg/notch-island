@@ -29,18 +29,18 @@ final class PowerMonitor: ObservableObject {
     }
 
     private func startTimer() {
-        let timer = Timer(
-            timeInterval: 1.4,
-            target: self,
-            selector: #selector(poll),
-            userInfo: nil,
-            repeats: true
-        )
+        // block 形式并弱引用 self，避免 Timer 与 monitor 互相持有；
+        // 定时器注册在 RunLoop.main 上，因此这里显式声明已知在主线程。
+        let timer = Timer(timeInterval: 1.4, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.poll()
+            }
+        }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
-    @objc private func poll() {
+    private func poll() {
         let onAC = Self.isOnACPower()
         if onAC, !wasOnAC {
             showBanner()

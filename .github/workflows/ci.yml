@@ -1,0 +1,63 @@
+name: CI
+
+# Release gate: builds both architectures (arm64 + x86_64), verifies each
+# app's ad-hoc code signature, checks that the MediaRemoteMini helper is a
+# fat arm64+x86_64 binary, and builds + verifies the DMG installers.
+"on":
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Show toolchain
+        run: |
+          swiftc --version
+          xcrun --sdk macosx --show-sdk-path
+
+      - name: Lint scripts and resources
+        run: |
+          bash -n build.sh
+          bash -n scripts/make_dmg.sh
+          perl -c Resources/mediaremote-mini.pl
+          plutil -lint Resources/Info.plist
+
+      - name: Build Apple Silicon app
+        run: |
+          ARCH=arm64 ./build.sh
+          codesign --verify --strict "dist/灵动岛.app"
+
+      - name: Build Intel app
+        run: |
+          ARCH=x86_64 APP_NAME=灵动岛-Intel ./build.sh
+          codesign --verify --strict "dist/灵动岛-Intel.app"
+
+      - name: Verify binary architectures
+        run: |
+          lipo -info "dist/灵动岛.app/Contents/MacOS/DynamicIsland" | grep -q arm64
+          lipo -info "dist/灵动岛-Intel.app/Contents/MacOS/DynamicIsland" | grep -q x86_64
+          lipo -info "dist/灵动岛.app/Contents/Resources/MediaRemoteMini.dylib" | grep -q arm64
+          lipo -info "dist/灵动岛.app/Contents/Resources/MediaRemoteMini.dylib" | grep -q x86_64
+
+      - name: Build and verify DMG
+        timeout-minutes: 20
+        continue-on-error: false
+        run: |
+          make dmg
+          for dmg in dist/NotchIsland-*.dmg; do
+            hdiutil verify "$dmg"
+          done

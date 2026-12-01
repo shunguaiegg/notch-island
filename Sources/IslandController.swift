@@ -24,17 +24,15 @@ final class IslandController {
     private var geometry: IslandGeometry
     private var rightClickMonitor: Any?
     private var hoverTimer: Timer?
-    private var isContextMenuOpen = false
+    private var contextMenuDepth = 0
+    private var pendingRecompute = false
     private var isApplyingMode = false
     private var cancellables = Set<AnyCancellable>()
 
     private var collapseWorkItem: DispatchWorkItem?
 
-    init(settings: AppSettings) {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else {
-            fatalError("当前没有可用屏幕")
-        }
-
+    /// 屏幕由 AppDelegate 在确认存在后传入，避免无屏启动时崩溃。
+    init(settings: AppSettings, screen: NSScreen) {
         currentScreen = screen
         currentScreenID = ScreenGeometry.screenID(screen)
         self.settings = settings
@@ -87,11 +85,18 @@ final class IslandController {
 
         rightClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { [weak self] event in
             guard let self, event.window === self.panel else { return event }
+            // 菜单本身也会产生右键事件，避免嵌套弹出。
+            guard self.contextMenuDepth == 0 else { return nil }
+
+            // 只有点在当前可见的岛身范围内才弹菜单，窗口的透明边距不响应。
+            let islandFrame = self.geometry.frame(mode: self.viewModel.mode, expanded: self.ui.isExpanded)
+            guard islandFrame.contains(NSEvent.mouseLocation) else { return event }
+
             self.presentContextMenu()
             return nil
         }
 
-        layout(animated: false)
+        layout()
     }
 
     // MARK: - Bindings
@@ -139,8 +144,14 @@ final class IslandController {
     private func applySettings() {
         monitor.setUpdateInterval(settings.refreshInterval)
         nowPlaying.isLyricsEnabled = settings.lyricsEnabled
-        viewModel.lyricsEnabled = settings.lyricsEnabled
-        viewModel.bluetoothBanner = settings.bluetoothBannerEnabled ? bluetooth.banner : nil
+        // 蓝牙开关同时控制本地监测：关闭时不再枚举已配对设备。
+        if settings.bluetoothBannerEnabled {
+            bluetooth.start()
+            viewModel.bluetoothBanner = bluetooth.banner
+        } else {
+            bluetooth.stop()
+            viewModel.bluetoothBanner = nil
+        }
     }
 
     private func observeSettings() {
@@ -153,7 +164,13 @@ final class IslandController {
         settings.$bluetoothBannerEnabled
             .sink { [weak self] enabled in
                 guard let self else { return }
-                self.viewModel.bluetoothBanner = enabled ? self.bluetooth.banner : nil
+                if enabled {
+                    self.bluetooth.start()
+                    self.viewModel.bluetoothBanner = self.bluetooth.banner
+                } else {
+                    self.bluetooth.stop()
+                    self.viewModel.bluetoothBanner = nil
+                }
                 self.recomputeMode()
             }
             .store(in: &cancellables)
@@ -161,7 +178,6 @@ final class IslandController {
         settings.$lyricsEnabled
             .sink { [weak self] enabled in
                 guard let self else { return }
-                self.viewModel.lyricsEnabled = enabled
                 self.nowPlaying.isLyricsEnabled = enabled
             }
             .store(in: &cancellables)
@@ -177,6 +193,12 @@ final class IslandController {
 
     private func recomputeMode() {
         guard !isApplyingMode else { return }
+
+        // 右键菜单是模态的，期间只记下待重算，菜单关闭后再统一处理。
+        if contextMenuDepth > 0 {
+            pendingRecompute = true
+            return
+        }
 
         let next: IslandMode
 
@@ -214,13 +236,13 @@ final class IslandController {
         viewModel.mode = next
         isApplyingMode = false
 
-        layout(animated: true)
+        layout()
     }
 
     // MARK: - Visibility
 
     func show() {
-        layout(animated: false)
+        layout()
         panel.orderFrontRegardless()
         startHoverTracking()
     }
@@ -265,7 +287,7 @@ final class IslandController {
         viewModel.showDetails = false
         viewModel.zoomProgress = 0
         recomputeMode()
-        layout(animated: false)
+        layout()
         show()
     }
 
@@ -284,7 +306,7 @@ final class IslandController {
             currentScreenID = ScreenGeometry.screenID(fallback)
         }
         applyGeometry(for: currentScreen)
-        layout(animated: false)
+        layout()
     }
 
     private func applyGeometry(for screen: NSScreen) {
@@ -298,13 +320,12 @@ final class IslandController {
 
     private func startHoverTracking() {
         guard hoverTimer == nil else { return }
-        let timer = Timer(
-            timeInterval: 0.05,
-            target: self,
-            selector: #selector(pollHover),
-            userInfo: nil,
-            repeats: true
-        )
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            // 定时器注册在 RunLoop.main 上，闭包在非隔离上下文，这里明确回到主 actor。
+            MainActor.assumeIsolated {
+                self?.pollHover()
+            }
+        }
         RunLoop.main.add(timer, forMode: .common)
         hoverTimer = timer
         pollHover()
@@ -315,8 +336,8 @@ final class IslandController {
         hoverTimer = nil
     }
 
-    @objc private func pollHover() {
-        guard !isContextMenuOpen else { return }
+    private func pollHover() {
+        guard contextMenuDepth == 0 else { return }
 
         switch viewModel.mode {
         case .bluetooth, .power, .network:
@@ -389,12 +410,17 @@ final class IslandController {
         let windowPoint = panel.convertPoint(fromScreen: desired)
         let anchor = contentView.convert(windowPoint, from: nil)
 
-        isContextMenuOpen = true
+        contextMenuDepth += 1
         menu.popUp(positioning: nil, at: anchor, in: contentView)
-        isContextMenuOpen = false
+        contextMenuDepth -= 1
 
-        ui.resetInteraction()
-        recomputeMode()
+        if pendingRecompute {
+            pendingRecompute = false
+            recomputeMode()
+        } else {
+            ui.resetInteraction()
+            recomputeMode()
+        }
     }
 
     private func makeStyleMenu() -> NSMenu {
@@ -441,7 +467,7 @@ final class IslandController {
 
     // MARK: - Layout
 
-    private func layout(animated: Bool) {
+    private func layout() {
         cancelScheduledCollapse()
         viewModel.showDetails = false
         viewModel.zoomProgress = 0
@@ -510,5 +536,20 @@ final class IslandController {
     private func cancelScheduledCollapse() {
         collapseWorkItem?.cancel()
         collapseWorkItem = nil
+    }
+
+    // MARK: - Teardown
+
+    /// 退出前的清理：停止悬停轮询、移除右键监听，并取消挂起的塌缩与菜单状态。
+    /// 五个监控服务由 AppDelegate 统一停止，这里不重复处理。
+    func stop() {
+        stopHoverTracking()
+        if let monitor = rightClickMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        rightClickMonitor = nil
+        cancelScheduledCollapse()
+        contextMenuDepth = 0
+        pendingRecompute = false
     }
 }

@@ -17,8 +17,10 @@ case "$ARCH" in
         exit 1
         ;;
 esac
-TMP_CHECK="$(mktemp /tmp/dynamic-island-sdk.XXXXXX.swift)"
-trap 'rm -f "$TMP_CHECK"' EXIT
+# BSD mktemp 只会替换末尾的 X，因此这里创建随机临时目录，而不是带后缀的文件名。
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dynamic-island-sdk.XXXXXX")"
+TMP_CHECK="$TMP_DIR/probe.swift"
+trap 'rm -rf "$TMP_DIR"' EXIT
 
 printf 'import AppKit\n' > "$TMP_CHECK"
 
@@ -79,12 +81,14 @@ swiftc \
     -swift-version 5 \
     -module-name DynamicIsland \
     -O \
+    -whole-module-optimization \
     -framework AppKit \
     -framework SwiftUI \
     -framework IOBluetooth \
     -framework ServiceManagement \
     -framework Network \
     -framework IOKit \
+    -framework CryptoKit \
     "$ROOT"/Sources/*.swift \
     -o "$APP/Contents/MacOS/$EXECUTABLE"
 
@@ -97,6 +101,7 @@ install -m 644 "$ROOT/Resources/mediaremote-mini.pl" "$APP/Contents/Resources/me
 if [[ -f "$ROOT/ThirdParty/MediaRemoteAdapter.LICENSE" ]]; then
     install -m 644 "$ROOT/ThirdParty/MediaRemoteAdapter.LICENSE" "$APP/Contents/Resources/MediaRemoteAdapter.LICENSE"
 fi
+install -m 644 "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 
 chmod 755 "$APP/Contents/MacOS/$EXECUTABLE"
 xattr -cr "$APP" 2>/dev/null || true
@@ -104,8 +109,21 @@ xattr -cr "$APP" 2>/dev/null || true
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Contents/Info.plist"
 
+# 链接完成、签名之前裁剪本地符号；失败不致命，但要明确警告（不静默）。
+if ! strip -x "$APP/Contents/MacOS/$EXECUTABLE" 2>/dev/null; then
+    echo "警告：strip 失败（不影响签名）" >&2
+fi
+
 # Nested helper must be signed before sealing the app bundle.
-codesign --force --sign - --timestamp=none "$APP/Contents/Resources/MediaRemoteMini.dylib" >/dev/null 2>&1 || true
+codesign --force --sign - --timestamp=none "$APP/Contents/Resources/MediaRemoteMini.dylib"
+
+# 记录（重签后）随包 helper 的 SHA-256，运行时据此校验，防止包内文件被替换。
+SCRIPT_HASH=$(/usr/bin/shasum -a 256 "$APP/Contents/Resources/mediaremote-mini.pl" | awk '{print $1}')
+DYLIB_HASH=$(/usr/bin/shasum -a 256 "$APP/Contents/Resources/MediaRemoteMini.dylib" | awk '{print $1}')
+/usr/libexec/PlistBuddy -c "Add :MediaRemoteScriptSHA256 string $SCRIPT_HASH" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :MediaRemoteDylibSHA256 string $DYLIB_HASH" "$APP/Contents/Info.plist"
+plutil -lint "$APP/Contents/Info.plist" >/dev/null
+
 codesign --force --sign - --timestamp=none "$APP" >/dev/null
 
 echo "✓ 构建完成: $APP"
