@@ -1071,6 +1071,26 @@ private struct BatteryGlyph: View {
     }
 }
 
+#if compiler(>=6.2)
+// 隔离一致性（Swift 6.2+）：避免 Swift 6 严格并发下的跨 actor 一致性错误。
+private struct AnimatedBatteryText: View, @MainActor Animatable {
+    var value: Double
+    let tint: Color
+
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View {
+        Text("\(Int(value.rounded()))%")
+            .font(.system(size: 13.5, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(tint)
+    }
+}
+#else
+// 旧工具链（Swift 5.x）：沿用普通一致性，保持源码可构建。
 private struct AnimatedBatteryText: View, Animatable {
     var value: Double
     let tint: Color
@@ -1087,6 +1107,7 @@ private struct AnimatedBatteryText: View, Animatable {
             .foregroundStyle(tint)
     }
 }
+#endif
 
 // MARK: - Marquee
 

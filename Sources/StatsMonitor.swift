@@ -178,7 +178,13 @@ final class StatsMonitor: ObservableObject {
             return (0, total, 0)
         }
 
-        let pageSize = UInt64(vm_kernel_page_size)
+        // 用 host_page_size 读取页大小：vm_kernel_page_size 是共享可变全局，
+        // Swift 6 严格并发下不可直接引用。
+        var hostPageSize: vm_size_t = 0
+        guard host_page_size(mach_host_self(), &hostPageSize) == KERN_SUCCESS else {
+            return (0, total, 0)
+        }
+        let pageSize = UInt64(hostPageSize)
         let wired = UInt64(statistics.wire_count) * pageSize
         let compressed = UInt64(statistics.compressor_page_count) * pageSize
         let purgeable = UInt64(statistics.purgeable_count) * pageSize

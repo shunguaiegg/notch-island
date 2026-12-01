@@ -96,11 +96,13 @@ final class BluetoothMonitor: ObservableObject {
     }
 
     /// 在私有串行队列上完成全部 IOBluetooth 调用，只把值类型快照送回主线程。
-    private func requestSnapshots(completion: @escaping ([DeviceSnapshot]) -> Void) {
+    private func requestSnapshots(completion: @escaping @MainActor @Sendable ([DeviceSnapshot]) -> Void) {
         bluetoothQueue.async {
             let snapshots = Self.collectSnapshots()
             DispatchQueue.main.async {
-                completion(snapshots)
+                MainActor.assumeIsolated {
+                    completion(snapshots)
+                }
             }
         }
     }
