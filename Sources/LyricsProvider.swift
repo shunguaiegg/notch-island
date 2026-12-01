@@ -44,6 +44,8 @@ enum LyricsProvider {
     }
 
     /// ephemeral 会话并关闭 URLCache：查询 URL（歌名 / 歌手）不会写入本地缓存。
+    /// 刻意不做证书固定：lrclib.net 证书轮换频繁，固定会导致更新后歌词失效；
+    /// 依赖系统 TLS 信任链（已在 README 隐私说明中披露）。
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil

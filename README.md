@@ -235,6 +235,7 @@ Tested on Apple Silicon (arm64), macOS 26.6 at 1470×956@2x. CPU is whole-machin
 - 只有在开启「显示在线歌词」且**发起请求时正在播放**，才会向 LRCLIB 发送歌曲名、歌手、专辑和时长；请求头还包含应用名/版本与系统语言（Accept-Language）。
 - 播放控制只发送给当前系统正在播放的媒体应用。
 - 关闭「蓝牙监测与连接提示」会同时停止蓝牙设备扫描；「隐藏灵动岛」只隐藏界面，不停止本地监测。
+- 歌词请求依赖系统 TLS 信任链，未做证书固定；可信任的中间人（如企业代理）可见查询元数据。
 
 **English:**
 
@@ -245,6 +246,7 @@ Tested on Apple Silicon (arm64), macOS 26.6 at 1470×956@2x. CPU is whole-machin
 - Only when online lyrics are enabled and the track is playing when a request is initiated does the app send title, artist, album, and duration to LRCLIB. Requests also carry the app name/version and the system language (Accept-Language) as HTTP headers.
 - Playback commands are sent only to the current system media app.
 - Turning off “Bluetooth monitoring and connection toast” also stops Bluetooth device scanning; “Hide island” only hides the UI and does not stop local monitoring.
+- Lyric requests rely on the system TLS trust store and are not certificate-pinned; a trusted intermediary (e.g. a corporate proxy) can see the query metadata.
 
 ---
 

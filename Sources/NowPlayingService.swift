@@ -13,7 +13,6 @@ struct NowPlayingState {
     var playbackRate: Double = 0
     var isPlaying: Bool = false
     var contentID: String = ""
-    var bundleID: String = ""
     var artwork: NSImage?
     var fetchedAt: Date = .distantPast
 
@@ -46,7 +45,6 @@ private struct PollSnapshot: Sendable {
     let rate: Double
     let playing: Bool
     let contentID: String
-    let bundleID: String
     let artworkData: Data?
 }
 
@@ -80,6 +78,11 @@ final class NowPlayingService: ObservableObject {
                 lyricsTask = nil
                 lyrics = nil
                 lyricsKey = nil
+                // 关闭歌词即清空内存中的听歌历史相关缓存（LRU 与负缓存）。
+                lyricsCache.removeAll()
+                lyricsCacheOrder.removeAll()
+                missRetryAt.removeAll()
+                missBackoff.removeAll()
                 setLyricText("歌词已关闭")
             }
         }
@@ -289,7 +292,6 @@ final class NowPlayingService: ObservableObject {
             playbackRate: rate,
             isPlaying: playing,
             contentID: contentID,
-            bundleID: snapshot.bundleID,
             artwork: artwork,
             fetchedAt: Date()
         )
@@ -358,7 +360,6 @@ final class NowPlayingService: ObservableObject {
         let contentID = (dictionary["contentItemIdentifier"] as? String)
             ?? (dictionary["uniqueIdentifier"] as? String)
             ?? "\(title)|\(artist)|\(album)"
-        let bundleID = (dictionary["bundleIdentifier"] as? String) ?? ""
         let artworkData = (dictionary["artworkData"] as? String).flatMap { Data(base64Encoded: $0) }
 
         return PollSnapshot(
@@ -370,7 +371,6 @@ final class NowPlayingService: ObservableObject {
             rate: rate,
             playing: playing,
             contentID: contentID,
-            bundleID: bundleID,
             artworkData: artworkData
         )
     }
