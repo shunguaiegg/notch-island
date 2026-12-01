@@ -53,7 +53,7 @@ enum LyricsProvider {
     }()
 
     private static var userAgent: String {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.0"
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.2"
         return "DynamicIsland/\(version) (macOS)"
     }
 

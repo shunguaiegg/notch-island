@@ -101,8 +101,8 @@ It is not an Apple feature, and it does not modify system files.
 
 1. 打开 [Releases](https://github.com/shunguaiegg/notch-island/releases/latest)，根据芯片下载对应的 DMG：  
    Open [Releases](https://github.com/shunguaiegg/notch-island/releases/latest) and download the matching DMG:
-   - Apple Silicon：`NotchIsland-1.4.1-arm64.dmg`
-   - Intel：`NotchIsland-1.4.1-x86_64.dmg`
+   - Apple Silicon：`NotchIsland-1.4.2-arm64.dmg`
+   - Intel：`NotchIsland-1.4.2-x86_64.dmg`
 2. 双击 DMG，把「灵动岛.app」拖进 Applications 文件夹。  
    Open the DMG and drag `灵动岛.app` into Applications.
 3. 从「应用程序」打开。  
@@ -143,10 +143,10 @@ make dmg
 
 | 产物 / Artifact | 架构 / Architecture |
 | --- | --- |
-| `dist/NotchIsland-1.4.1-arm64.dmg` | Apple Silicon |
-| `dist/NotchIsland-1.4.1-x86_64.dmg` | Intel |
-| `dist/NotchIsland-1.4.1-arm64.zip` | Apple Silicon |
-| `dist/NotchIsland-1.4.1-x86_64.zip` | Intel |
+| `dist/NotchIsland-1.4.2-arm64.dmg` | Apple Silicon |
+| `dist/NotchIsland-1.4.2-x86_64.dmg` | Intel |
+| `dist/NotchIsland-1.4.2-arm64.zip` | Apple Silicon |
+| `dist/NotchIsland-1.4.2-x86_64.zip` | Intel |
 
 > 如需重新生成图标：`make icon` 需要 Python 3 与 Pillow（`pip3 install Pillow`）。  
 > To regenerate the icon: `make icon` requires Python 3 with Pillow (`pip3 install Pillow`).
@@ -332,8 +332,8 @@ Right-click the app → Open → confirm again. Or go to System Settings → Pri
 
 ### 支持 Intel Mac 吗？ / Does it support Intel Macs?
 
-支持。请下载 `NotchIsland-1.4.1-x86_64.dmg`；该版本为交叉编译产物，尚未在 Intel 真机测试。  
-Yes. Download `NotchIsland-1.4.1-x86_64.dmg`; it is cross-compiled and has not been tested on Intel hardware.
+支持。请下载 `NotchIsland-1.4.2-x86_64.dmg`；该版本为交叉编译产物，尚未在 Intel 真机测试。  
+Yes. Download `NotchIsland-1.4.2-x86_64.dmg`; it is cross-compiled and has not been tested on Intel hardware.
 
 ### 为什么音乐没有显示？ / Why is music not showing?
 
