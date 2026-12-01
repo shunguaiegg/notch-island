@@ -157,18 +157,17 @@ struct IslandGeometry {
             barHeight: barHeight
         )
 
-        let width = dimensions.width
-        let gapOffset = dimensions.leftWidth + dimensions.cameraGap / 2
-        let minX = screen.frame.minX + 2
-        let maxX = screen.frame.maxX - width - 2
-        let x = min(max(centerX - gapOffset, minX), maxX)
-
-        return NSRect(
-            x: x,
-            y: screen.frame.maxY - dimensions.height,
-            width: width,
-            height: dimensions.height
+        let spec = IslandFrameMath.Spec(
+            leftWidth: dimensions.leftWidth,
+            rightWidth: dimensions.rightWidth,
+            cameraGap: dimensions.cameraGap,
+            height: dimensions.height,
+            centerX: centerX,
+            screenMinX: screen.frame.minX,
+            screenMaxX: screen.frame.maxX,
+            screenMaxY: screen.frame.maxY
         )
+        return IslandFrameMath.frame(spec)
     }
 }
 

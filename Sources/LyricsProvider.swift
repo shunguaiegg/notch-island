@@ -1,10 +1,5 @@
 import Foundation
 
-struct LyricLine: Equatable {
-    let time: TimeInterval
-    let text: String
-}
-
 struct Lyrics: Equatable {
     let lines: [LyricLine]
     let instrumental: Bool
@@ -61,15 +56,6 @@ enum LyricsProvider {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.0"
         return "DynamicIsland/\(version) (macOS)"
     }
-
-    private static let timeTag = try! NSRegularExpression(
-        pattern: #"\[(\d{1,3}):([0-5]?\d)(?:[.:](\d{1,3}))?\]"#
-    )
-
-    /// LRC 全局 [offset:±毫秒] 标记。
-    private static let offsetTag = try! NSRegularExpression(
-        pattern: #"\[offset:\s*([+-]?\d+)\s*\]"#
-    )
 
     static func fetch(
         title: String,
@@ -173,7 +159,7 @@ enum LyricsProvider {
         }
 
         if let synced = response.syncedLyrics, !synced.isEmpty {
-            let lines = parseSynced(synced)
+            let lines = LyricsParser.parseSynced(synced)
             if !lines.isEmpty {
                 return Lyrics(lines: lines, instrumental: false)
             }
@@ -203,58 +189,5 @@ enum LyricsProvider {
             LyricLine(time: start + Double(index) * step, text: text)
         }
         return Lyrics(lines: lines, instrumental: false)
-    }
-
-    private static func parseSynced(_ raw: String) -> [LyricLine] {
-        var result: [LyricLine] = []
-        // 每个响应只解析一次全局偏移，再按秒应用到每一行时间。
-        let offset = offsetSeconds(in: raw)
-
-        // 行数上限：防止异常/恶意响应造成无界解析。
-        outer: for rawLine in raw.components(separatedBy: .newlines) {
-            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !line.isEmpty else { continue }
-
-            let nsLine = line as NSString
-            let matches = timeTag.matches(in: line, range: NSRange(location: 0, length: nsLine.length))
-            guard let last = matches.last else { continue }
-
-            let text = nsLine
-                .substring(from: last.range.location + last.range.length)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { continue }
-
-            for match in matches {
-                guard
-                    let minuteRange = Range(match.range(at: 1), in: line),
-                    let secondRange = Range(match.range(at: 2), in: line),
-                    let minutes = Double(line[minuteRange]),
-                    let seconds = Double(line[secondRange])
-                else { continue }
-
-                var fraction = 0.0
-                if let fractionRange = Range(match.range(at: 3), in: line) {
-                    fraction = (Double(line[fractionRange]) ?? 0) / pow(10, Double(line[fractionRange].count))
-                }
-
-                result.append(LyricLine(time: minutes * 60 + seconds + fraction + offset, text: text))
-                if result.count >= 2000 { break outer }
-            }
-        }
-
-        return result.sorted { $0.time < $1.time }
-    }
-
-    /// 解析 LRC 全局 [offset:±毫秒] 标记，返回偏移秒数；缺失或非法时为 0。
-    private static func offsetSeconds(in raw: String) -> TimeInterval {
-        let nsRaw = raw as NSString
-        guard
-            let match = offsetTag.firstMatch(in: raw, range: NSRange(location: 0, length: nsRaw.length)),
-            let range = Range(match.range(at: 1), in: raw),
-            let milliseconds = Double(raw[range])
-        else {
-            return 0
-        }
-        return milliseconds / 1000
     }
 }

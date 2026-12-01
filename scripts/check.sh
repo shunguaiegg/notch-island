@@ -22,4 +22,7 @@ for arch in arm64 x86_64; do
         Sources/*.swift
 done
 
+echo "→ 单元测试 (IslandCore)"
+bash scripts/test.sh
+
 echo "✓ check 通过"

@@ -200,34 +200,25 @@ final class IslandController {
             return
         }
 
-        let next: IslandMode
-
-        var transients: [(mode: IslandMode, startedAt: Date)] = []
-
-        if settings.bluetoothBannerEnabled, let banner = viewModel.bluetoothBanner {
-            transients.append((.bluetooth, banner.startedAt))
-        }
-        if let banner = viewModel.powerBanner {
-            transients.append((.power, banner.startedAt))
-        }
-        if let banner = viewModel.networkBanner {
-            transients.append((.network, banner.startedAt))
+        let style: StyleChoice
+        switch settings.styleMode {
+        case .auto: style = .auto
+        case .system: style = .system
+        case .music: style = .music
         }
 
-        if let latest = transients.max(by: { $0.startedAt < $1.startedAt }) {
-            next = latest.mode
-        } else {
-            switch settings.styleMode {
-            case .system:
-                next = .system
-            case .music:
-                next = .music
-            case .auto:
-                let keepsMusic = viewModel.nowPlaying.hasTrack
-                    && (viewModel.nowPlaying.isPlaying || (viewModel.mode == .music && ui.isExpanded))
-                next = keepsMusic ? .music : .system
-            }
-        }
+        let next = ModeResolver.resolve(
+            ModeResolver.Input(
+                style: style,
+                bluetoothStartedAt: settings.bluetoothBannerEnabled ? viewModel.bluetoothBanner?.startedAt : nil,
+                powerStartedAt: viewModel.powerBanner?.startedAt,
+                networkStartedAt: viewModel.networkBanner?.startedAt,
+                hasTrack: viewModel.nowPlaying.hasTrack,
+                isPlaying: viewModel.nowPlaying.isPlaying,
+                currentMode: viewModel.mode,
+                isExpanded: ui.isExpanded
+            )
+        )
 
         guard next != viewModel.mode else { return }
 

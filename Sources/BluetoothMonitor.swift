@@ -262,26 +262,12 @@ final class BluetoothMonitor: ObservableObject {
             return getter(device, selector)
         }
 
-        let single = Int(value("batteryPercentSingle") ?? 0)
-        let combined = Int(value("batteryPercentCombined") ?? 0)
-        let left = Int(value("batteryPercentLeft") ?? 0)
-        let right = Int(value("batteryPercentRight") ?? 0)
-        let caseLevel = Int(value("batteryPercentCase") ?? 0)
-
-        let level: Int
-        if combined > 0 {
-            level = combined
-        } else if single > 0 {
-            level = single
-        } else if max(left, right) > 0 {
-            level = max(left, right)
-        } else if caseLevel > 0 {
-            level = caseLevel
-        } else {
-            return nil
-        }
-
-        guard level <= 100 else { return nil }
-        return level
+        return BatteryLevelMath.resolve(
+            single: value("batteryPercentSingle"),
+            combined: value("batteryPercentCombined"),
+            left: value("batteryPercentLeft"),
+            right: value("batteryPercentRight"),
+            caseLevel: value("batteryPercentCase")
+        )
     }
 }

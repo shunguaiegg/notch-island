@@ -21,17 +21,8 @@ final class StatsMonitor: ObservableObject {
 
     // MARK: - Private state
 
-    private struct CPUTicks {
-        var user: UInt64
-        var system: UInt64
-        var idle: UInt64
-        var nice: UInt64
-
-        var total: UInt64 { user + system + idle + nice }
-    }
-
     private var timer: Timer?
-    private var previousTicks: CPUTicks?
+    private var previousTicks: CPUTicksSample?
     private var smoothedCPU: Double?
 
     private let historyLength = 44
@@ -90,21 +81,13 @@ final class StatsMonitor: ObservableObject {
         guard let current = Self.readCPUTicks() else { return }
 
         defer { previousTicks = current }
-        guard let previous = previousTicks, current.total > previous.total else { return }
-
-        let totalDelta = current.total - previous.total
-        let idleDelta = current.idle >= previous.idle ? current.idle - previous.idle : 0
-        let rawUsage = 1.0 - (Double(idleDelta) / Double(totalDelta))
+        guard let previous = previousTicks,
+              let rawUsage = CPUMath.rawUsage(previous: previous, current: current) else { return }
 
         let isFirstSample = smoothedCPU == nil
-        let value: Double
-        if let smoothedCPU {
-            value = smoothedCPU * cpuSmoothing + rawUsage * (1 - cpuSmoothing)
-        } else {
-            value = rawUsage
-        }
+        let value = CPUMath.clamped(CPUMath.smoothed(smoothedCPU, raw: rawUsage, factor: cpuSmoothing))
         self.smoothedCPU = value
-        cpuUsage = value.clamped(to: 0...1)
+        cpuUsage = value
 
         if isFirstSample {
             // 首次采样铺满历史，折线从当前水位开始，而不是从 0 拉一条斜线。
@@ -138,7 +121,7 @@ final class StatsMonitor: ObservableObject {
 
     // MARK: - Mach counters
 
-    private static func readCPUTicks() -> CPUTicks? {
+    private static func readCPUTicks() -> CPUTicksSample? {
         var load = host_cpu_load_info()
         var count = mach_msg_type_number_t(
             MemoryLayout<host_cpu_load_info_data_t>.stride / MemoryLayout<integer_t>.stride
@@ -152,7 +135,7 @@ final class StatsMonitor: ObservableObject {
 
         guard result == KERN_SUCCESS else { return nil }
 
-        return CPUTicks(
+        return CPUTicksSample(
             user: UInt64(load.cpu_ticks.0),
             system: UInt64(load.cpu_ticks.1),
             idle: UInt64(load.cpu_ticks.2),
@@ -185,18 +168,17 @@ final class StatsMonitor: ObservableObject {
             return (0, total, 0)
         }
         let pageSize = UInt64(hostPageSize)
-        let wired = UInt64(statistics.wire_count) * pageSize
-        let compressed = UInt64(statistics.compressor_page_count) * pageSize
-        let purgeable = UInt64(statistics.purgeable_count) * pageSize
-
         // internal_page_count 是应用匿名内存，不含 file-backed 文件缓存；
         // 再减去 purgeable（系统可随时回收的缓存），然后加上联动内存与压缩内存。
-        // 这样不会把 macOS 交给应用的缓存算进「已用内存」。
-        let internalPages = UInt64(statistics.internal_page_count) * pageSize
-        let appMemory = internalPages > purgeable ? internalPages - purgeable : 0
-        let used = min(appMemory + wired + compressed, total)
-        let usage = total > 0 ? Double(used) / Double(total) : 0
-        return (used, total, usage.clamped(to: 0...1))
+        // 具体公式在 IslandCore.MemoryMath 中，便于单元测试。
+        let counts = MemoryCounts(
+            internalPages: UInt64(statistics.internal_page_count),
+            purgeablePages: UInt64(statistics.purgeable_count),
+            wiredPages: UInt64(statistics.wire_count),
+            compressedPages: UInt64(statistics.compressor_page_count)
+        )
+        let memory = MemoryMath.used(counts: counts, pageSize: pageSize, total: total)
+        return (memory.used, total, memory.usage)
     }
 }
 

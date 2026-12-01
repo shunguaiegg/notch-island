@@ -766,15 +766,14 @@ private struct MusicScrubber: View {
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
                                 guard duration > 0 else { return }
-                                let raw = value.location.x / width
-                                draggingFraction = min(max(raw, 0), 1)
+                                draggingFraction = ScrubberMath.fraction(x: value.location.x, width: width)
                             }
                             .onEnded { _ in
                                 guard duration > 0, let fraction = draggingFraction else {
                                     draggingFraction = nil
                                     return
                                 }
-                                nowPlaying.seek(to: fraction * duration)
+                                nowPlaying.seek(to: ScrubberMath.time(fraction: fraction, duration: duration))
                                 draggingFraction = nil
                             }
                     )

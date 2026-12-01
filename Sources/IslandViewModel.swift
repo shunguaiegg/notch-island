@@ -2,14 +2,6 @@ import AppKit
 import Combine
 import Foundation
 
-enum IslandMode: Equatable {
-    case system
-    case music
-    case bluetooth
-    case power
-    case network
-}
-
 @MainActor
 final class IslandViewModel: ObservableObject {
     @Published var mode: IslandMode = .system
